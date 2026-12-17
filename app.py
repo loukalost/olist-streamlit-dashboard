@@ -129,7 +129,8 @@ def icon(name: str, size: int = 20, color: str = "currentColor", stroke: float =
 st.markdown(
     f"""
     <style>
-    .block-container {{ padding-top: 1.6rem; padding-bottom: 3rem; max-width: 1500px; }}
+    /* La marge haute laisse la place au bandeau Streamlit (Share, GitHub…) d'environ 3,75rem */
+    .block-container {{ padding-top: 4.6rem; padding-bottom: 3rem; max-width: 1500px; }}
     h1, h2, h3, h4 {{ letter-spacing: -0.01em; }}
     /* Cartes (conteneurs bordés portant une clé card_*) */
     [class*="st-key-card_"] {{
