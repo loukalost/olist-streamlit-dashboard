@@ -478,7 +478,7 @@ def page_overview():
     page_header("Vue d'ensemble", f"Activité de la marketplace du {d_start:%d/%m/%Y} au {d_end:%d/%m/%Y}" + FILTER_NOTE)
 
     kpi_row([
-        kpi_card("wallet", brl(K["ca"]), "Chiffre d'affaires", trend_pill(dlt("ca"))),
+        kpi_card("wallet", brl(K["ca"]), "CA total", trend_pill(dlt("ca"))),
         kpi_card("bag", fr(K["commandes"]), "Commandes", trend_pill(dlt("commandes"))),
         kpi_card("cart", brl(K["panier"], compact=False), "Panier moyen", trend_pill(dlt("panier"))),
         kpi_card("users", fr(K["clients"]), "Clients uniques", trend_pill(dlt("clients"))),
@@ -540,7 +540,7 @@ def page_overview():
 def page_ventes():
     page_header("Chiffre d'affaires", "Comment évoluent les ventes, les commandes et le panier moyen ?")
     kpi_row([
-        kpi_card("wallet", brl(K["ca"]), "Chiffre d'affaires", trend_pill(dlt("ca"))),
+        kpi_card("wallet", brl(K["ca"]), "CA total", trend_pill(dlt("ca"))),
         kpi_card("bag", fr(K["commandes"]), "Commandes", trend_pill(dlt("commandes"))),
         kpi_card("cart", brl(K["panier"], compact=False), "Panier moyen", trend_pill(dlt("panier"))),
         kpi_card("x_circle", pct((~of["is_valid"]).mean()), "Commandes annulées ou indisponibles", tone="red"),
