@@ -4,7 +4,7 @@ Tableau de bord analytique interactif construit avec **Streamlit** sur le jeu de
 [Brazilian E-Commerce Public Dataset by Olist](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce)
 (~100 000 commandes passées sur la marketplace brésilienne Olist entre 2016 et 2018).
 
-**Application en ligne :** _lien Streamlit Cloud ajouté après le déploiement_
+**Application en ligne : https://olist-dashboard-loukalost.streamlit.app**
 
 ---
 
