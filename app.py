@@ -69,11 +69,11 @@ UNIVERS = {
     "Beauté & santé": ["Beauté & santé", "Parfumerie", "Couches & hygiène"],
     "High-tech": ["Informatique & accessoires", "Téléphonie", "Téléphonie fixe", "Électronique", "Ordinateurs", "PC gamer",
                   "Tablettes & impression", "Consoles & jeux vidéo", "Audio", "Ciné & photo"],
-    "Sport, loisirs & culture": ["Sport & loisirs", "Instruments de musique", "Musique", "CD & DVD musicaux", "DVD & Blu-ray",
+    "Sport & culture": ["Sport & loisirs", "Instruments de musique", "Musique", "CD & DVD musicaux", "DVD & Blu-ray",
                                  "Livres techniques", "Livres grand public", "Livres importés", "Papeterie", "Art", "Arts & artisanat"],
-    "Mode, montres & bagages": ["Montres & cadeaux", "Mode – sacs & accessoires", "Mode – chaussures", "Mode – homme",
+    "Mode & montres": ["Montres & cadeaux", "Mode – sacs & accessoires", "Mode – chaussures", "Mode – homme",
                                 "Mode – femme", "Mode – enfant", "Mode – lingerie & plage", "Mode – sport", "Bagagerie"],
-    "Bricolage, jardin & auto": ["Automobile", "Outils de jardin", "Bricolage – construction", "Bricolage – jardin",
+    "Bricolage & auto": ["Automobile", "Outils de jardin", "Bricolage – construction", "Bricolage – jardin",
                                  "Bricolage – outillage", "Bricolage – éclairage", "Bricolage – sécurité", "Maison & construction",
                                  "Signalisation & sécurité", "Agro-industrie & commerce", "Industrie & commerce"],
     "Enfants & fêtes": ["Jouets", "Bébé", "Objets tendance", "Articles de fête", "Articles de Noël"],
@@ -140,20 +140,20 @@ st.markdown(
     .page-sub {{ color: #4b5563; font-size: 1rem; margin-top: 4px; }}
     /* Cartes KPI */
     .kpi {{
-        background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px 16px 14px 16px;
+        background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 14px 14px 13px 14px;
         box-shadow: 0 1px 2px rgba(16,24,40,.04); height: 100%;
     }}
-    .kpi-top {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }}
+    .kpi-top {{ display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }}
     .kpi-icon {{
-        width: 40px; height: 40px; border-radius: 9px; background: {GREEN_SOFT}; color: {GREEN};
+        width: 38px; height: 38px; border-radius: 9px; background: {GREEN_SOFT}; color: {GREEN};
         display: flex; align-items: center; justify-content: center;
     }}
     .kpi-icon.red {{ background: {RED_SOFT}; color: {RED}; }}
-    .kpi-value {{ font-size: 1.55rem; font-weight: 700; color: {INK}; line-height: 1.15; white-space: nowrap; }}
-    .kpi-label {{ color: #4b5563; font-size: .9rem; margin-top: 4px; }}
+    .kpi-value {{ font-size: clamp(1.1rem, 1.55vw, 1.55rem); font-weight: 700; color: {INK}; line-height: 1.15; white-space: nowrap; }}
+    .kpi-label {{ color: #4b5563; font-size: .88rem; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
     .pill {{
         display: inline-flex; align-items: center; gap: 4px; font-size: .74rem; font-weight: 600;
-        padding: 2px 8px; border-radius: 999px; white-space: nowrap;
+        padding: 2px 7px; border-radius: 999px; white-space: nowrap;
     }}
     .pill.up {{ background: {GREEN_SOFT}; color: {GREEN}; }}
     .pill.down {{ background: {RED_SOFT}; color: {RED}; }}
@@ -313,9 +313,9 @@ def page_header(title: str, subtitle: str):
     left, right = st.columns([3, 2], vertical_alignment="center")
     left.markdown(f'<div class="page-title">{title}</div><div class="page-sub">{subtitle}</div>', unsafe_allow_html=True)
     with right:
-        b1, b2 = st.columns([1.3, 1])
+        b1, b2 = st.columns([1, 1])
         b1.download_button(
-            "Exporter les commandes", data=lambda: of.drop(columns=["purchase_date"]).to_csv(index=False).encode("utf-8"),
+            "Exporter (CSV)", data=lambda: of.drop(columns=["purchase_date"]).to_csv(index=False).encode("utf-8"),
             file_name="olist_commandes_filtrees.csv", mime="text/csv", type="primary",
             icon=":material/download:", width="stretch", on_click="ignore", key="dl_export",
         )
@@ -499,7 +499,7 @@ def page_overview():
             fig.update_yaxes(tickprefix="R$ ", tickformat="~s", rangemode="tozero")
             axe_mois(fig, ts["purchase_ts"], step=4)
             fig.update_xaxes(tickangle=0)
-            show(fig, 330)
+            show(fig, 300)
     with right:
         with card("Répartition du CA par univers", "Les 73 catégories regroupées en 8 univers de produits"):
             u = iv.assign(univers=iv["category"].astype(str).map(CAT_TO_UNIVERS).fillna("Autres"))
@@ -509,14 +509,21 @@ def page_overview():
             part = d / d.sum()
             colors = [CAT[list(UNIVERS).index(k)] if k in UNIVERS else "#d1d5db" for k in d.index]
             fig = go.Figure(go.Pie(
-                labels=[f"{k} · {fr(100 * p, 0)} %" for k, p in zip(d.index, part)], values=d.values, hole=0.58,
+                labels=list(d.index), values=d.values, hole=0.6,
                 sort=False, direction="clockwise", rotation=90, marker=dict(colors=colors, line=dict(color="white", width=3)),
-                textinfo="none", customdata=d.values,
-                hovertemplate="<b>%{label}</b><br>R$ %{customdata:,.0f}<extra></extra>",
+                textinfo="none", customdata=np.column_stack([part.values * 100, d.values]),
+                hovertemplate="<b>%{label}</b><br>%{customdata[0]:.1f} % du CA<br>R$ %{customdata[1]:,.0f}<extra></extra>",
             ))
-            fig.update_layout(legend=dict(orientation="v", yanchor="middle", y=0.5, xanchor="left", x=1.0, font=dict(size=12.5),
-                                          itemclick=False, itemdoubleclick=False))
-            show(fig, 330, legend=True)
+            fig.update_layout(margin=dict(l=0, r=0, t=6, b=6))
+            c1, c2 = st.columns([1, 1.05], vertical_alignment="center")
+            with c1:
+                show(fig, 290)
+            legend = "".join(
+                f'<div style="display:flex;align-items:center;gap:8px;padding:3px 0;font-size:.85rem;color:#374151;white-space:nowrap">'
+                f'<span style="width:10px;height:10px;border-radius:3px;background:{c};flex:0 0 10px"></span>'
+                f'<span style="flex:1">{k}</span><b style="color:{INK};font-weight:600">{fr(100 * p, 0)} %</b></div>'
+                for k, p, c in zip(d.index, part.values, colors))
+            c2.markdown(legend, unsafe_allow_html=True)
 
     left, right = st.columns(2)
     with left:

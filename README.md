@@ -28,7 +28,7 @@ selon les filtres (période, États, catégories) de la barre latérale.
   Satisfaction (NPS) · Clients & paiements · Livraison · Méthodologie.
 - **Vue d'ensemble** : 6 cartes KPI avec pastille de tendance (↗ vert / ↘ rouge), évolution du CA,
   répartition du CA par univers de produits (donut), points clés et signaux à surveiller.
-- Bouton **Exporter les commandes** (CSV filtré) et **Réinitialiser** les filtres sur chaque page.
+- Bouton **Exporter (CSV)** (CSV filtré) et **Réinitialiser** les filtres sur chaque page.
 
 ### Recommandations
 1. **Logistique avant tout** : anticiper les pics (Black Friday, début d'année) et fiabiliser les dates promises dans le Nord/Nord-Est — c'est le premier levier du NPS.
