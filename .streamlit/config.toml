@@ -1,9 +1,26 @@
 [theme]
 base = "light"
-primaryColor = "#257de0"
-backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#f6f8fb"
-textColor = "#191919"
+primaryColor = "#0f8a5f"
+backgroundColor = "#fafafa"
+secondaryBackgroundColor = "#f3f4f6"
+textColor = "#111827"
+borderColor = "#e5e7eb"
+linkColor = "#0f8a5f"
+baseRadius = "10px"
+buttonRadius = "8px"
+showWidgetBorder = true
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap, sans-serif"
+headingFontWeights = [700, 600, 600, 600, 600, 600]
+baseFontSize = 15
+chartCategoricalColors = ["#6366f1", "#84cc16", "#0ea5e9", "#f43f5e", "#14b8a6", "#f97316", "#ec4899", "#8b5cf6"]
+
+[theme.sidebar]
+backgroundColor = "#fafafa"
+secondaryBackgroundColor = "#e8f5ef"
+showSidebarBorder = true
+
+[client]
+toolbarMode = "minimal"
 
 [server]
 headless = true
