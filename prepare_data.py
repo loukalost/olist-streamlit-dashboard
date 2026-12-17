@@ -226,8 +226,10 @@ def build_items(t: dict, orders: pd.DataFrame) -> pd.DataFrame:
     return it
 
 
-def simplify_geojson(src: Path, dst: Path, decimals: int = 2) -> None:
-    """Arrondit les coordonnées et retire les points dupliqués : ~3,3 Mo -> quelques centaines de Ko."""
+def simplify_geojson(src: Path, dst: Path, decimals: int = 1) -> None:
+    """Arrondit les coordonnées (0,1° ≈ 10 km, invisible à l'échelle du pays) et retire les points
+    dupliqués et les îlots minuscules : ~3,3 Mo et 58 000 points -> ~100 Ko. Une carte légère se
+    dessine plus vite et consomme beaucoup moins de mémoire côté serveur."""
     g = json.loads(src.read_text(encoding="utf-8"))
 
     def simplify_ring(ring):
@@ -242,10 +244,10 @@ def simplify_geojson(src: Path, dst: Path, decimals: int = 2) -> None:
 
     for feat in g["features"]:
         geom = feat["geometry"]
-        if geom["type"] == "Polygon":
-            geom["coordinates"] = [simplify_ring(r) for r in geom["coordinates"]]
-        else:  # MultiPolygon
-            geom["coordinates"] = [[simplify_ring(r) for r in poly] for poly in geom["coordinates"]]
+        polys = [geom["coordinates"]] if geom["type"] == "Polygon" else geom["coordinates"]
+        polys = [[simplify_ring(r) for r in poly[:1]] for poly in polys]  # contour extérieur seulement
+        polys = [p for p in polys if len(p[0]) >= 5] or polys[:1]          # on retire les îlots minuscules
+        geom["type"], geom["coordinates"] = "MultiPolygon", polys
         p = feat["properties"]
         feat["properties"] = {"sigla": p["sigla"], "name": p["name"]}
         feat["id"] = p["sigla"]
@@ -265,6 +267,17 @@ def main():
     t = load_raw(raw)
     orders = build_orders(t)
     items = build_items(t, orders)
+
+    # Identifiants -> entiers : les longues chaînes hexadécimales coûtent cher en mémoire et en temps
+    # de filtrage ; l'application n'en a besoin que pour compter et joindre.
+    order_codes = {k: i for i, k in enumerate(orders["order_id"])}
+    orders["order_id"] = orders["order_id"].map(order_codes).astype("int32")
+    items["order_id"] = items["order_id"].map(order_codes).astype("int32")
+    orders["customer_unique_id"] = pd.factorize(orders["customer_unique_id"])[0].astype("int32")
+    for c in ["product_id", "seller_id"]:
+        items[c] = pd.factorize(items[c].astype(str))[0].astype("int32")
+    orders["review_score"] = orders["review_score"].astype("float32")
+    items["review_score"] = items["review_score"].astype("float32")
 
     orders.to_parquet(out / "orders.parquet", index=False, compression="zstd")
     items.to_parquet(out / "items.parquet", index=False, compression="zstd")

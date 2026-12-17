@@ -20,19 +20,22 @@ Données : data/orders.parquet et data/items.parquet, produits par prepare_data.
 Lancement local :  streamlit run app.py
 """
 
+import ctypes
+import gc
 import itertools
 import json
+import os
+
+# Allocateur système pour Arrow : évite que la mémoire des filtrages successifs reste réservée
+os.environ.setdefault("ARROW_DEFAULT_MEMORY_POOL", "system")
 from datetime import date, timedelta
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
-import seaborn as sns
 import streamlit as st
-from matplotlib.colors import LinearSegmentedColormap
 
 # ======================================================================================
 # Configuration générale
@@ -444,8 +447,9 @@ def carte_bresil(df: pd.DataFrame, value: str, hover, unite: str, tickformat: st
 # ======================================================================================
 # Chargement des données (mis en cache : lu une seule fois par session serveur)
 # ======================================================================================
-@st.cache_data(show_spinner="Chargement des données Olist…")
+@st.cache_resource(show_spinner="Chargement des données Olist…")
 def load_data():
+    """Chargé une seule fois et partagé (sans copie) entre toutes les sessions : ne jamais modifier en place."""
     orders = pd.read_parquet(DATA / "orders.parquet")
     items = pd.read_parquet(DATA / "items.parquet")
     geo = json.loads((DATA / "brazil_states.geojson").read_text(encoding="utf-8"))
@@ -904,6 +908,12 @@ def page_clients():
     left, right = st.columns(2)
     with left:
         with card("Quand les clients commandent-ils ?", "Nombre de commandes par jour et par heure"):
+            # Import local : Matplotlib/Seaborn ne sont chargés que sur cette page (économie de mémoire)
+            import matplotlib
+            matplotlib.use("Agg")
+            import matplotlib.pyplot as plt
+            import seaborn as sns
+            from matplotlib.colors import LinearSegmentedColormap
             hm = ov.assign(jour=ov["purchase_ts"].dt.dayofweek, heure=ov["purchase_ts"].dt.hour)
             hm = hm.pivot_table(index="jour", columns="heure", values="order_id", aggfunc="count", fill_value=0)
             hm = hm.reindex(index=range(7), columns=range(24), fill_value=0)
@@ -1055,7 +1065,7 @@ FILTER_NOTE = (f" · {len(etats)} État(s)" if etats else "") + (f" · {len(cats
 # ======================================================================================
 # Filtrage et indicateurs partagés par toutes les pages
 # ======================================================================================
-def apply_filters(o: pd.DataFrame, it: pd.DataFrame, start: date, end: date):
+def apply_filters(o: pd.DataFrame, it: pd.DataFrame, start: date, end: date, etats: tuple, cats: tuple):
     """Applique période / États / catégories aux deux tables."""
     s, e = pd.Timestamp(start), pd.Timestamp(end)
     mo = (o["purchase_date"] >= s) & (o["purchase_date"] <= e)
@@ -1069,24 +1079,6 @@ def apply_filters(o: pd.DataFrame, it: pd.DataFrame, start: date, end: date):
     return o[mo], it[mi]
 
 
-of, itf = apply_filters(orders, items, d_start, d_end)
-
-span = (pd.Timestamp(d_end) - pd.Timestamp(d_start)).days + 1
-p_end = pd.Timestamp(d_start) - timedelta(days=1)
-p_start = p_end - timedelta(days=span - 1)
-has_prev = p_start >= pd.Timestamp(date(2017, 1, 1))  # avant 2017, les données sont trop rares
-of_prev, itf_prev = apply_filters(orders, items, p_start.date(), p_end.date()) if has_prev else (None, None)
-
-if of.empty or itf.empty:
-    st.warning("Aucune commande ne correspond à ces filtres. Élargissez la période ou retirez des filtres.")
-    st.button("Réinitialiser les filtres", on_click=reset_filters, icon=":material/restart_alt:")
-    st.stop()
-
-ov, iv = of[of["is_valid"]], itf[itf["is_valid"]]   # hors commandes annulées / indisponibles
-rev = of.dropna(subset=["review_score"])
-deliv = ov.dropna(subset=["delivery_days"])
-
-
 def kpis(o_valid, i_valid, o_all) -> dict:
     ca = i_valid["item_value"].sum()
     n = o_valid["order_id"].nunique()
@@ -1094,22 +1086,48 @@ def kpis(o_valid, i_valid, o_all) -> dict:
             "note": o_all["review_score"].mean(), "nps": nps(o_all["review_score"])}
 
 
-K = kpis(ov, iv, of)
+@st.cache_resource(max_entries=8, show_spinner=False)
+def compute(d_start: date, d_end: date, etats: tuple, cats: tuple) -> dict:
+    """Données filtrées + KPI + tendances, mis en cache et PARTAGÉS entre les sessions qui utilisent les
+    mêmes filtres (pas de copie par visiteur : la mémoire du serveur reste stable). Lecture seule."""
+    of, itf = apply_filters(orders, items, d_start, d_end, etats, cats)
+    if of.empty or itf.empty:
+        return {"empty": True}
+    ov, iv = of[of["is_valid"]], itf[itf["is_valid"]]   # hors commandes annulées / indisponibles
+    K = kpis(ov, iv, of)
 
-# Pastilles de tendance : comparaison avec la période précédente de même durée si elle existe dans
-# les données ; sinon (cas de la période par défaut), 2e moitié de la sélection vs 1re moitié.
-if has_prev and not of_prev.empty:
-    T_CUR, T_REF = K, kpis(of_prev[of_prev["is_valid"]], itf_prev[itf_prev["is_valid"]], of_prev)
-    TREND_NOTE = "Tendances : comparaison avec la période précédente de même durée"
-elif span >= 14:
-    mid = pd.Timestamp(d_start) + timedelta(days=span // 2)
-    o1, i1 = apply_filters(orders, items, d_start, (mid - timedelta(days=1)).date())
-    o2, i2 = apply_filters(orders, items, mid.date(), d_end)
-    T_REF, T_CUR = kpis(o1[o1["is_valid"]], i1[i1["is_valid"]], o1), kpis(o2[o2["is_valid"]], i2[i2["is_valid"]], o2)
-    TREND_NOTE = (f"Tendances : {mid:%d/%m/%Y} → {d_end:%d/%m/%Y} comparé à {d_start:%d/%m/%Y} → "
-                  f"{(mid - timedelta(days=1)):%d/%m/%Y} (2e moitié de la période vs 1re moitié)")
-else:
-    T_CUR, T_REF, TREND_NOTE = K, None, ""
+    # Pastilles de tendance : comparaison avec la période précédente de même durée si elle existe dans
+    # les données ; sinon (cas de la période par défaut), 2e moitié de la sélection vs 1re moitié.
+    span = (pd.Timestamp(d_end) - pd.Timestamp(d_start)).days + 1
+    p_end = pd.Timestamp(d_start) - timedelta(days=1)
+    p_start = p_end - timedelta(days=span - 1)
+    t_cur, t_ref, note = K, None, ""
+    if p_start >= pd.Timestamp(date(2017, 1, 1)):  # avant 2017, les données sont trop rares
+        o0, i0 = apply_filters(orders, items, p_start.date(), p_end.date(), etats, cats)
+        if not o0.empty:
+            t_ref = kpis(o0[o0["is_valid"]], i0[i0["is_valid"]], o0)
+            note = "Tendances : comparaison avec la période précédente de même durée"
+    elif span >= 14:
+        mid = pd.Timestamp(d_start) + timedelta(days=span // 2)
+        o1, i1 = apply_filters(orders, items, d_start, (mid - timedelta(days=1)).date(), etats, cats)
+        o2, i2 = apply_filters(orders, items, mid.date(), d_end, etats, cats)
+        t_ref, t_cur = kpis(o1[o1["is_valid"]], i1[i1["is_valid"]], o1), kpis(o2[o2["is_valid"]], i2[i2["is_valid"]], o2)
+        note = (f"Tendances : {mid:%d/%m/%Y} → {d_end:%d/%m/%Y} comparé à {d_start:%d/%m/%Y} → "
+                f"{(mid - timedelta(days=1)):%d/%m/%Y} (2e moitié de la période vs 1re moitié)")
+    return {
+        "empty": False, "of": of, "itf": itf, "ov": ov, "iv": iv,
+        "rev": of.dropna(subset=["review_score"]), "deliv": ov.dropna(subset=["delivery_days"]),
+        "K": K, "T_CUR": t_cur, "T_REF": t_ref, "TREND_NOTE": note,
+    }
+
+
+R = compute(d_start, d_end, tuple(etats), tuple(cats))
+if R["empty"]:
+    st.warning("Aucune commande ne correspond à ces filtres. Élargissez la période ou retirez des filtres.")
+    st.button("Réinitialiser les filtres", on_click=reset_filters, icon=":material/restart_alt:")
+    st.stop()
+of, itf, ov, iv, rev, deliv = R["of"], R["itf"], R["ov"], R["iv"], R["rev"], R["deliv"]
+K, T_CUR, T_REF, TREND_NOTE = R["K"], R["T_CUR"], R["T_REF"], R["TREND_NOTE"]
 
 
 def dlt(k: str):
@@ -1207,3 +1225,12 @@ def watch_list() -> list[str]:
 
 
 pg.run()
+
+# Libère la mémoire inutilisée à la fin de chaque exécution : sous Linux, glibc garde sinon les blocs
+# libérés par les threads de Streamlit, et la mémoire du serveur grossit à chaque page vue
+# (limite d'environ 1 Go sur Streamlit Community Cloud).
+gc.collect()
+try:
+    ctypes.CDLL("libc.so.6").malloc_trim(0)
+except OSError:  # autre système que Linux/glibc : rien à faire
+    pass

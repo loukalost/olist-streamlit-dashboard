@@ -55,7 +55,13 @@ selon les filtres (période, États, catégories) de la barre latérale.
 - Traduction des 73 catégories du portugais vers le **français**.
 - Une commande avec plusieurs avis → on garde l'avis le plus récent.
 - Calcul des indicateurs de livraison : délai (achat → livraison) et retard (livraison − date estimée).
-- Export en Parquet (≈ 12 Mo au lieu de ≈ 65 Mo de CSV) pour un démarrage rapide sur Streamlit Cloud.
+- Identifiants (commande, client, produit, vendeur) convertis en entiers, contours des États simplifiés.
+- Export en Parquet (≈ 8 Mo au lieu de ≈ 65 Mo de CSV) pour un démarrage rapide sur Streamlit Cloud.
+
+### Performance
+Les données filtrées sont mises en cache et **partagées entre les visiteurs** (`st.cache_resource`), et la mémoire
+libérée est rendue au système après chaque exécution : le serveur reste autour de 450–500 Mo, sous la limite
+de Streamlit Community Cloud.
 
 ### Définitions des indicateurs
 | Indicateur | Définition |
